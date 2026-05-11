@@ -1,0 +1,5 @@
+SECRET_KEY = "secret123"
+
+SQLALCHEMY_DATABASE_URI = "sqlite:///taskpulse.db"
+
+SQLALCHEMY_TRACK_MODIFICATIONS = False

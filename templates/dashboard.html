@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Task Management Dashboard</title>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>  <!-- ADD THIS -->
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        background: #f4f6f9;
+    }
+
+    header {
+        background: #2c3e50;
+        color: white;
+        padding: 15px;
+        text-align: center;
+        font-size: 22px;
+    }
+
+    .container {
+        display: flex;
+        padding: 20px;
+        gap: 20px;
+    }
+
+    .panel {
+        background: white;
+        padding: 15px;
+        border-radius: 10px;
+        box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+
+    .left {
+        width: 35%;
+    }
+
+    .right {
+        width: 65%;
+    }
+
+    input, select {
+        width: 100%;
+        padding: 8px;
+        margin: 5px 0;
+    }
+
+    button {
+        padding: 8px 10px;
+        margin-top: 5px;
+        cursor: pointer;
+        border: none;
+        border-radius: 5px;
+    }
+
+    .add-btn {
+        background: #27ae60;
+        color: white;
+    }
+
+    .task {
+        background: #ecf0f1;
+        padding: 10px;
+        margin: 8px 0;
+        border-radius: 8px;
+    }
+
+    .task small {
+        display: block;
+        margin-top: 5px;
+        color: #555;
+    }
+
+    .actions button {
+        margin-right: 5px;
+    }
+
+    .edit {
+        background: #f39c12;
+        color: white;
+    }
+
+    .delete {
+        background: #e74c3c;
+        color: white;
+    }
+
+    .toggle {
+        background: #3498db;
+        color: white;
+    }
+
+    .stats {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 15px;
+    }
+
+    .card {
+        flex: 1;
+        margin: 5px;
+        padding: 10px;
+        background: #dfe6e9;
+        border-radius: 8px;
+        text-align: center;
+    }
+</style>
+</head>
+
+<body>
+
+<header>
+    Task Management Dashboard
+</header>
+
+<div class="container">
+
+    <!-- LEFT PANEL -->
+    <div class="panel left">
+        <h3>Create Task</h3>
+
+        <input type="text" id="title" placeholder="Task Title"/>
+        <input type="text" id="desc" placeholder="Task Description"/>
+        
+        <select id="status">
+            <option value="Pending">Pending</option>
+            <option value="Completed">Completed</option>
+        </select>
+
+        <button class="add-btn" onclick="addTask()">Add Task</button>
+
+        <hr>
+
+        <h3>Analytics</h3>
+        <div class="stats">
+            <div class="card">
+                <h4 id="total">0</h4>
+                <small>Total</small>
+            </div>
+            <div class="card">
+                <h4 id="pending">0</h4>
+                <small>Pending</small>
+            </div>
+            <div class="card">
+                <h4 id="completed">0</h4>
+                <small>Completed</small>
+            </div>
+        </div>
+
+        <canvas id="chart"></canvas>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="panel right">
+        <h3>Task List</h3>
+        <div id="taskList"></div>
+    </div>
+
+</div>
+
+<script>
+    // WebSocket code
+const socket = io();
+socket.on('update', () => {
+    location.reload();  // Refreshes page when any task changes
+});
+let tasks = [
+    { id: 1, title: "Design UI", desc: "Create dashboard UI mockup", status: "Pending" },
+    { id: 2, title: "API Setup", desc: "Setup backend APIs", status: "Completed" },
+    { id: 3, title: "Database Design", desc: "Create schema for tasks", status: "Pending" },
+    { id: 4, title: "Testing", desc: "Unit testing modules", status: "Completed" },
+    { id: 5, title: "Deployment", desc: "Deploy on server", status: "Pending" }
+];
+
+let editId = null;
+
+function renderTasks() {
+    const list = document.getElementById("taskList");
+    list.innerHTML = "";
+
+    tasks.forEach(task => {
+        list.innerHTML += `
+            <div class="task">
+                <b>${task.title}</b>
+                <p>${task.desc}</p>
+                <small>Status: ${task.status}</small>
+
+                <div class="actions">
+                    <button class="toggle" onclick="toggleStatus(${task.id})">
+                        Toggle
+                    </button>
+                    <button class="edit" onclick="editTask(${task.id})">
+                        Edit
+                    </button>
+                    <button class="delete" onclick="deleteTask(${task.id})">
+                        Delete
+                    </button>
+                </div>
+            </div>
+        `;
+    });
+
+    updateStats();
+}
+
+function addTask() {
+    const title = document.getElementById("title").value;
+    const desc = document.getElementById("desc").value;
+    const status = document.getElementById("status").value;
+
+    if (!title || !desc) return alert("Fill all fields");
+
+    if (editId) {
+        tasks = tasks.map(t =>
+            t.id === editId ? { ...t, title, desc, status } : t
+        );
+        editId = null;
+    } else {
+        tasks.push({
+            id: Date.now(),
+            title,
+            desc,
+            status
+        });
+    }
+
+    clearForm();
+    renderTasks();
+}
+
+function clearForm() {
+    document.getElementById("title").value = "";
+    document.getElementById("desc").value = "";
+}
+
+function deleteTask(id) {
+    tasks = tasks.filter(t => t.id !== id);
+    renderTasks();
+}
+
+function editTask(id) {
+    const task = tasks.find(t => t.id === id);
+    document.getElementById("title").value = task.title;
+    document.getElementById("desc").value = task.desc;
+    document.getElementById("status").value = task.status;
+    editId = id;
+}
+
+function toggleStatus(id) {
+    tasks = tasks.map(t => {
+        if (t.id === id) {
+            return {
+                ...t,
+                status: t.status === "Pending" ? "Completed" : "Pending"
+            };
+        }
+        return t;
+    });
+    renderTasks();
+}
+
+function updateStats() {
+    const total = tasks.length;
+    const pending = tasks.filter(t => t.status === "Pending").length;
+    const completed = tasks.filter(t => t.status === "Completed").length;
+
+    document.getElementById("total").innerText = total;
+    document.getElementById("pending").innerText = pending;
+    document.getElementById("completed").innerText = completed;
+
+    updateChart(pending, completed);
+}
+
+// Chart
+let chart;
+
+function updateChart(pending, completed) {
+    const ctx = document.getElementById("chart").getContext("2d");
+
+    if (chart) chart.destroy();
+
+    chart = new Chart(ctx, {
+        type: "pie",
+        data: {
+            labels: ["Pending", "Completed"],
+            datasets: [{
+                data: [pending, completed],
+                backgroundColor: ["#f39c12", "#2ecc71"]
+            }]
+        }
+    });
+}
+
+renderTasks();
+</script>
+
+</body>
+</html>
